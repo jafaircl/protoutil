@@ -1,5 +1,15 @@
 # @protoutil/aipql
 
+## 0.3.4
+
+### Patch Changes
+
+- fc9252b: Declare the protobuf runtime used by AIPQL as a direct dependency so CI builds externalize it consistently.
+- Release with the other protoutil packages at 0.3.4.
+- Updated dependencies
+  - @protoutil/aip@0.3.4
+  - @protoutil/core@0.3.4
+
 ## 0.3.3
 
 ### Patch Changes

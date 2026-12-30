@@ -1,6 +1,6 @@
 {
   "name": "@protoutil/angular",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Angular components and validators for AIP-160 filters and protovalidate-backed forms.",
   "publishConfig": {
     "directory": "dist"
