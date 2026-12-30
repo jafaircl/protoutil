@@ -17,7 +17,6 @@ import { toQualifiedName } from "../common/containers.js";
 import type { FunctionDecl } from "../common/decls.js";
 import { variable } from "../common/decls.js";
 import { type Errors, errorsValue } from "../common/errors.js";
-import { SourceLocation } from "../common/location.js";
 import type { Source } from "../common/source.js";
 import {
   BoolType,
@@ -596,12 +595,10 @@ class checker {
       this.check(value);
 
       let fieldType = ErrorType;
-      const fieldLocation = this.structFieldLocation(value);
       const [resolvedFieldType, found] = this.lookupFieldType(
-        value.id(),
+        fieldExpr.id(),
         typeName,
         field.name(),
-        fieldLocation,
       );
       if (found && resolvedFieldType) {
         fieldType = resolvedFieldType;
@@ -622,8 +619,8 @@ class checker {
       }
       if (!this.isAssignable(fieldType, valueType)) {
         this.errors.fieldTypeMismatch(
-          value.id(),
-          fieldLocation,
+          fieldExpr.id(),
+          this.locationById(fieldExpr.id()),
           field.name(),
           fieldType,
           valueType,
@@ -820,37 +817,26 @@ class checker {
   }
 
   /**
-   * structFieldLocation matches cel-go's struct-field error anchoring.
-   *
-   * The local AST records field-value ids at the value token, so shift back to the
-   * field entry anchor used by cel-go diagnostics.
-   */
-  private structFieldLocation(value: Expr) {
-    const location = this.location(value);
-    return new SourceLocation(location.line(), Math.max(0, location.column() - 2));
-  }
-
-  /**
    * lookupFieldType resolves a message field type or reports a checker resolution error.
    */
   private lookupFieldType(
     id: number,
     structType: string,
     fieldName: string,
-    locationOverride = this.locationById(id),
   ): [Type | undefined, boolean] {
+    const location = this.locationById(id);
     if (this.env.provider.findStructType(structType) === undefined) {
-      this.errors.unexpectedFailedResolution(id, locationOverride, structType);
+      this.errors.unexpectedFailedResolution(id, location, structType);
       return [undefined, false];
     }
     const fieldType = this.env.provider.findStructFieldType(structType, fieldName);
     if (fieldType) {
       if (this.env.jsonFieldNames && !fieldType.isJSONField) {
-        this.errors.undefinedField(id, locationOverride, fieldName);
+        this.errors.undefinedField(id, location, fieldName);
       }
       return [fieldType.type, true];
     }
-    this.errors.undefinedField(id, locationOverride, fieldName);
+    this.errors.undefinedField(id, location, fieldName);
     return [undefined, false];
   }
 }

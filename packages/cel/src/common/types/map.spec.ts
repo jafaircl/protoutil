@@ -21,6 +21,7 @@ import {
 import { NullValue } from "./null.js";
 import { jsonStruct, jsonValue } from "./pb/spec-helpers.js";
 import { DefaultTypeAdapter, registry } from "./provider.js";
+import type { Val } from "./ref/index.js";
 import {
   isPlainObject,
   isProtoStruct,
@@ -30,6 +31,7 @@ import {
 import { String as CelString } from "./string.js";
 import type { Mapper } from "./traits/index.js";
 import { ListType, MapType, TypeType } from "./types.js";
+import { Uint } from "./uint.js";
 
 describe("map", () => {
   it("preserves __proto__ as data when converting a CEL map to protobuf Struct", () => {
@@ -467,3 +469,108 @@ function protoStringMap(): Mapper {
   ) as unknown as { get(index: CelString): Mapper };
   return object.get(new CelString("map_string_string"));
 }
+
+// github.com/jafaircl/protoutil/issues/16: a key lookup must not visit every entry of the map.
+describe("map key lookup cost", () => {
+  /** KeyCountingMap counts the keys that are read through its iterators. */
+  class KeyCountingMap<K, V> extends Map<K, V> {
+    public keysRead = 0;
+
+    override keys(): MapIterator<K> {
+      return this.counted(super.keys());
+    }
+
+    override entries(): MapIterator<[K, V]> {
+      return this.counted(super.entries());
+    }
+
+    override [Symbol.iterator](): MapIterator<[K, V]> {
+      return this.counted(super.entries());
+    }
+
+    private *counted<T>(iterator: MapIterator<T>): MapIterator<T> {
+      for (const item of iterator) {
+        this.keysRead += 1;
+        yield item;
+      }
+    }
+  }
+
+  it("finds a key in a JavaScript Map without reading the keys", () => {
+    const native = new KeyCountingMap<unknown, string>([
+      ["name", "a"],
+      [true, "b"],
+      [1n, "c"],
+      [2, "d"],
+    ]);
+    const map = registry().nativeToValue(native) as Mapper;
+    expect(map.get(new CelString("name"))).toEqual(new CelString("a"));
+    expect(map.get(True)).toEqual(new CelString("b"));
+    expect(map.get(new Int(1n))).toEqual(new CelString("c"));
+    expect(map.get(new Int(2n))).toEqual(new CelString("d"));
+    expect(native.keysRead).toBe(0);
+  });
+
+  it("finds plain keys and CEL value keys in one JavaScript Map", () => {
+    const map = registry().nativeToValue(
+      new Map<unknown, string>([
+        ["name", "a"],
+        [1n, "b"],
+        [new Uint(2n), "c"],
+      ]),
+    ) as Mapper;
+    expect(map.get(new CelString("name"))).toEqual(new CelString("a"));
+    expect(map.get(new Int(1n))).toEqual(new CelString("b"));
+    expect(map.get(new Uint(2n))).toEqual(new CelString("c"));
+    expect(map.get(new Int(2n))).toEqual(new CelString("c"));
+    expect(map.contains(new CelString("missing"))).toBe(False);
+  });
+
+  it("finds a key in a record without enumerating it", () => {
+    const record = new Proxy<Record<string, unknown>>(
+      { name: "a" },
+      {
+        ownKeys() {
+          throw new Error("record keys were enumerated");
+        },
+      },
+    );
+    const map = registry().nativeToValue(record) as Mapper;
+    expect(map.get(new CelString("name"))).toEqual(new CelString("a"));
+    expect(map.contains(new CelString("other"))).toBe(False);
+  });
+
+  it.each([
+    new Int(1n),
+    new Uint(1n),
+    new Double(1),
+  ])("finds an int, uint or double key by numeric value with %s", (key: Val) => {
+    for (const rawKey of [1n, 1, new Int(1n), new Uint(1n)]) {
+      const map = dynamicMap(registry(), new Map<unknown, string>([[rawKey, "one"]]));
+      expect(map.get(key)).toEqual(new CelString("one"));
+    }
+  });
+
+  it("reads each key at most once for missing keys", () => {
+    const native = new KeyCountingMap<unknown, Val>([
+      ["a", new CelString("a")],
+      [new Uint(2n), new CelString("b")],
+    ]);
+    const map = dynamicMap(DefaultTypeAdapter, native);
+    expect(map.contains(new CelString("x"))).toBe(False);
+    expect(map.contains(new CelString("y"))).toBe(False);
+    expect(map.get(new CelString("a"))).toEqual(new CelString("a"));
+    expect(map.get(new Int(2n))).toEqual(new CelString("b"));
+    expect(native.keysRead).toBe(2);
+  });
+
+  it("finds a key inserted into a mutable map after a lookup", () => {
+    const map = mutableMap(DefaultTypeAdapter, new Map([[new CelString("a"), new Int(1n)]]));
+    expect(map.contains(new CelString("b"))).toBe(False);
+    map.insert(new CelString("b"), new Int(2n));
+    expect(map.get(new CelString("b"))).toEqual(new Int(2n));
+    expect(map.size()).toEqual(new Int(2n));
+    expect(map.insert(new Int(1n), new Int(3n))).not.toBeInstanceOf(Err);
+    expect(map.insert(new Double(1), new Int(4n))).toBeInstanceOf(Err);
+  });
+});

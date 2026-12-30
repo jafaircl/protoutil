@@ -45,6 +45,7 @@ and outstanding upstream deltas.
     - [Parse and Check](#parse-and-check)
       - [Macros](#macros)
     - [Evaluate](#evaluate)
+      - [JavaScript Numbers](#javascript-numbers)
       - [Partial State](#partial-state)
     - [Errors](#errors)
   - [Performance and Benchmarking](#performance-and-benchmarking)
@@ -231,6 +232,35 @@ const result = program.eval({
   group: "acme.co",
 });
 console.log(result.value()); // 'true'
+```
+
+#### JavaScript Numbers
+
+JavaScript has one `number` type. CEL has three number types: `int`, `uint`
+and `double`. The evaluator changes each input value to a CEL type as this
+table shows:
+
+| JavaScript input                         | CEL type |
+| ---------------------------------------- | -------- |
+| `bigint`                                 | `int`    |
+| `number` with no fractional part (`85`)  | `int`    |
+| `number` with a fractional part (`85.5`) | `double` |
+| `new Double(85)`                         | `double` |
+| `new Uint(85n)`                          | `uint`   |
+
+In JavaScript, `85` and `85.0` are the same value. The evaluator changes both
+values to an `int`.
+
+CEL does not change number types in arithmetic. If `x` is `85`, `x / 60.0`
+gives a `no such overload` error.
+
+To make a value a `double`, put it in a `Double` object. Do this also for
+numbers from JSON:
+
+```ts
+import { Double } from "@protoutil/cel";
+
+program.eval({ x: new Double(85) }); // x / 60.0 == 1.4166666666666667
 ```
 
 #### Partial State

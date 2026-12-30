@@ -590,6 +590,14 @@ const benchmarkCases: readonly BenchmarkCase[] = [
 ];
 
 /**
+ * largeMapInput holds enough entries that a lookup which visits every entry is visibly slower than
+ * a hashed lookup.
+ */
+const largeMapInput = new Map(
+  Array.from({ length: 10_000 }, (_, index) => [`key${index}`, `value${index}`]),
+);
+
+/**
  * diagnosticBenchmarkCases form an evaluation ladder which isolates increasingly expensive runtime
  * features without repeating frontend measurements for each expression.
  */
@@ -628,6 +636,20 @@ const diagnosticBenchmarkCases: readonly BenchmarkCase[] = [
     variables: [{ name: "labels", type: mapType(StringType, StringType) }],
     input: { labels: { env: "prod" } },
     expected: true,
+  },
+  {
+    name: "diagnostic / large map key found",
+    expression: "labels['key9999'] == 'value9999'",
+    variables: [{ name: "labels", type: mapType(StringType, StringType) }],
+    input: { labels: largeMapInput },
+    expected: true,
+  },
+  {
+    name: "diagnostic / large map key missing",
+    expression: "'missing' in labels",
+    variables: [{ name: "labels", type: mapType(StringType, StringType) }],
+    input: { labels: largeMapInput },
+    expected: false,
   },
   {
     name: "diagnostic / list index",

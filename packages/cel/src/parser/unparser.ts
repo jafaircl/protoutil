@@ -7,6 +7,7 @@ import {
   type SourceInfo,
   sourceInfo,
 } from "../common/ast/index.js";
+import { formatDouble } from "../common/double-format.js";
 import * as operators from "../common/operators.js";
 import type { Constant, Expr as ProtoExpr } from "../gen/cel/expr/syntax_pb.js";
 
@@ -290,40 +291,11 @@ function formatStringLiteral(value: string): string {
 }
 
 /**
- * formatExponent pads CEL scientific exponents the same way cel-go prints `%g`.
- */
-function formatExponent(text: string): string {
-  const match = /^(.+)e([+-]?)(\d+)$/.exec(text);
-  if (!match) {
-    return text;
-  }
-  const sign = match[2] === "-" ? "-" : "+";
-  return `${match[1]}e${sign}${match[3].padStart(2, "0")}`;
-}
-
-/**
- * trimExponentialMantissa removes trailing zeroes so the exponential mantissa stays minimal.
- */
-function trimExponentialMantissa(text: string): string {
-  const [mantissa, exponent] = text.split("e");
-  if (!mantissa || exponent === undefined) {
-    return text;
-  }
-  const trimmedMantissa = mantissa.includes(".")
-    ? mantissa.replace(/(?:\.0+|(\.\d*?[1-9]))0+$/, "$1")
-    : mantissa;
-  return `${trimmedMantissa}e${exponent}`;
-}
-
-/**
- * formatDoubleLiteral approximates cel-go's `%g` formatting rules for CEL double literals.
+ * formatDoubleLiteral formats a double as cel-go's unparser does. It adds ".0" to a whole number
+ * so that the literal parses back as a double, not an int.
  */
 function formatDoubleLiteral(value: number): string {
-  const abs = Math.abs(value);
-  const useScientific = abs !== 0 && (abs < 1e-4 || abs >= 1e6);
-  const rendered = useScientific
-    ? formatExponent(trimExponentialMantissa(value.toExponential()))
-    : value.toString();
+  const rendered = formatDouble(value);
   if (!/[.eE]/.test(rendered)) {
     return `${rendered}.0`;
   }

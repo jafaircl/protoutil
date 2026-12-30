@@ -1,5 +1,16 @@
 # @protoutil/repo
 
+## 0.3.4
+
+### Patch Changes
+
+- Release with the other protoutil packages at 0.3.4.
+- Updated dependencies [fc9252b]
+- Updated dependencies
+  - @protoutil/aipql@0.3.4
+  - @protoutil/aip@0.3.4
+  - @protoutil/core@0.3.4
+
 ## 0.3.3
 
 ### Patch Changes

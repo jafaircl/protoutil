@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { unwrapAst } from "../cel/env.js";
 import { AST, exprFactory, protoToExpr, sourceInfo } from "../common/ast/index.js";
 import { defaultContainer } from "../common/containers.js";
-import { func, overload } from "../common/decls.js";
+import { func, overload, variable } from "../common/decls.js";
 import { textSource } from "../common/source.js";
 import { syncedCases } from "../common/spec-helpers.js";
 import { standardFunctions } from "../common/stdlib.js";
@@ -160,5 +160,26 @@ describe("checker/checker", () => {
     const parsed = new AST(invalidDurationLiteral, sourceInfo(source));
     const result = check(parsed, source, env(defaultContainer, registry()));
     expect(result.errors?.toDisplayString()).toContain("unexpected literal type");
+  });
+});
+
+// github.com/jafaircl/protoutil/issues/12: a field type mismatch is reported at the ':' of the
+// field initializer for every kind of value. The expected locations are the cel-go output.
+describe("struct field type mismatch location", () => {
+  it.each([
+    ["google.protobuf.Duration{seconds: 'x'}", "1:33"],
+    ["google.protobuf.Duration{seconds: s.name}", "1:33"],
+    ["google.protobuf.Duration{seconds: s['name']}", "1:33"],
+    ["google.protobuf.Duration{seconds: string(1)}", "1:33"],
+    ["google.protobuf.Duration{\n  seconds:\n    s.name}", "2:10"],
+  ])("reports %j at %s", (expression, location) => {
+    const source = textSource(expression);
+    const parsed = unwrapAst(parse(source.content()));
+    const checkerEnv = standardEnv();
+    checkerEnv.addIdents(variable("s", mapType(StringType, StringType)));
+    const result = check(parsed, source, checkerEnv);
+    expect(result.errors?.toDisplayString().split("\n")[0]).toBe(
+      `ERROR: <input>:${location}: expected type of field 'seconds' is 'int' but provided type is 'string'`,
+    );
   });
 });

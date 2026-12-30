@@ -195,6 +195,25 @@ describe("parser/parser_test.go", () => {
   });
 });
 
+// github.com/jafaircl/protoutil/issues/11: an unterminated struct literal must be a syntax error.
+// The expected messages are the cel-go output for the same input.
+describe("unterminated struct literal", () => {
+  it.each([
+    [
+      "Msg{",
+      "ERROR: <input>:1:5: Syntax error: mismatched input '<EOF>' expecting {'}', ',', '?', IDENTIFIER, ESC_IDENTIFIER}",
+    ],
+    [
+      "Msg{  ",
+      "ERROR: <input>:1:7: Syntax error: mismatched input '<EOF>' expecting {'}', ',', '?', IDENTIFIER, ESC_IDENTIFIER}",
+    ],
+    ["Msg{a: 1,", "ERROR: <input>:1:10: Syntax error: missing '}' at '<EOF>'"],
+  ])("reports %j", (expression, expected) => {
+    const errs = parser().parseSource(stringSource(expression, "<input>")).errors;
+    expect(errs?.toDisplayString().split("\n")[0]).toBe(expected);
+  });
+});
+
 function buildParser(options: { $expr?: string }[]) {
   const parsedOptions: ParserConfig = {
     maxRecursionDepth: 32,

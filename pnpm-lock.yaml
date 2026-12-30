@@ -297,8 +297,8 @@ importers:
         specifier: ^2.15.0
         version: 2.15.0
       '@bufbuild/re2':
-        specifier: ^0.6.1
-        version: 0.6.1
+        specifier: ^0.6.2
+        version: 0.6.2
       '@protoutil/core':
         specifier: workspace:*
         version: link:../core
@@ -1051,6 +1051,9 @@ packages:
 
   '@bufbuild/re2@0.6.1':
     resolution: {integrity: sha512-VY7zV7bWKdAsf46epowVKidolEfMKw/FoHo2xYVDVzLj/hiP5qDL3nXqJt6seZClRYfG+uzAPFQBZBlj07wO5A==}
+
+  '@bufbuild/re2@0.6.2':
+    resolution: {integrity: sha512-/J0aKLB8jZSRe8P5h988GGA15pX/QTBcYvmUzvSdqSJlandchxDxbvykJf1RUpR4bgAEM3eobH8rarINw74bCQ==}
 
   '@capsizecss/unpack@4.0.0':
     resolution: {integrity: sha512-VERIM64vtTP1C4mxQ5thVT9fK0apjPFobqybMtA1UdUujWka24ERHbRHFGmpbbhp73MhV+KSsHQH9C6uOTdEQA==}
@@ -6670,6 +6673,8 @@ snapshots:
       '@bufbuild/re2': 0.6.1
 
   '@bufbuild/re2@0.6.1': {}
+
+  '@bufbuild/re2@0.6.2': {}
 
   '@capsizecss/unpack@4.0.0':
     dependencies:
