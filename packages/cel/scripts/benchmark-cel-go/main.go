@@ -245,6 +245,10 @@ func diagnosticCases() []benchmarkCase {
 	for index := range values {
 		values[index] = int64(index)
 	}
+	largeMap := make(map[string]string, 10_000)
+	for index := range 10_000 {
+		largeMap[fmt.Sprintf("key%d", index)] = fmt.Sprintf("value%d", index)
+	}
 	protoInput := &proto3pb.TestAllTypes{
 		NestedType: &proto3pb.TestAllTypes_SingleNestedMessage{
 			SingleNestedMessage: &proto3pb.TestAllTypes_NestedMessage{Bb: 123},
@@ -284,6 +288,20 @@ func diagnosticCases() []benchmarkCase {
 			envOptions: []cel.EnvOption{cel.Variable("labels", cel.MapType(cel.StringType, cel.StringType))},
 			input:      map[string]any{"labels": map[string]string{"env": "prod"}},
 			expected:   true,
+		},
+		{
+			name:       "diagnostic / large map key found",
+			expression: "labels['key9999'] == 'value9999'",
+			envOptions: []cel.EnvOption{cel.Variable("labels", cel.MapType(cel.StringType, cel.StringType))},
+			input:      map[string]any{"labels": largeMap},
+			expected:   true,
+		},
+		{
+			name:       "diagnostic / large map key missing",
+			expression: "'missing' in labels",
+			envOptions: []cel.EnvOption{cel.Variable("labels", cel.MapType(cel.StringType, cel.StringType))},
+			input:      map[string]any{"labels": largeMap},
+			expected:   false,
 		},
 		{
 			name:       "diagnostic / list index",

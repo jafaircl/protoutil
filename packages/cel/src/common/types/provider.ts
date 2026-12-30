@@ -47,7 +47,7 @@ import { Duration, durationOf } from "./duration.js";
 import { Err, err, unsupportedRefValConversionErr, wrapErr } from "./err.js";
 import { Int } from "./int.js";
 import { dynamicList, jsonListValue, reflectedList } from "./list.js";
-import { dynamicMap, jsonStructMap, reflectedMap, refValMap, stringInterfaceMap } from "./map.js";
+import { dynamicMap, jsonStructMap, reflectedMap, stringInterfaceMap } from "./map.js";
 import { Float32NativeType, Int32NativeType, Uint32NativeType } from "./native.js";
 import { NullValue } from "./null.js";
 import { object } from "./object.js";
@@ -1157,9 +1157,7 @@ function nativeToValue(adapter: Adapter, value: unknown): Val | undefined {
     case message !== undefined && message.$typeName === AnySchema.typeName:
       return unsupportedRefValConversionErr(value);
     case value instanceof Map:
-      return [...value.keys()].every(isRefVal) && [...value.values()].every(isRefVal)
-        ? refValMap(adapter, value as Map<Val, Val>)
-        : dynamicMap(adapter, value);
+      return dynamicMap(adapter, value);
     case typeof value === "object":
       if (value && "type" in (value as object) && typeof (value as Val).type === "function") {
         return value as Val;

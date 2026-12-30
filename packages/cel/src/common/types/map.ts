@@ -25,30 +25,30 @@ import { equal } from "./util.js";
  */
 export function dynamicMap(adapter: TypeAdapter, value: unknown): Mapper {
   if (isProtoStruct(value)) {
-    return new BaseMap(adapter, value, Object.keys(value.fields ?? {}), (key) => {
-      return recordValue(value.fields, key);
-    });
+    return new BaseMap(
+      adapter,
+      value,
+      () => Object.keys(value.fields ?? {}),
+      (key) => recordValue(value.fields, key),
+    );
   }
   if (value instanceof Map) {
-    const keys = [...value.keys()];
-    return new BaseMap(adapter, value, keys, (key) => {
-      const normalized = key.value();
-      for (const mapKey of keys) {
-        const same = equal(adapter.nativeToValue(mapKey), key);
-        if (normalized === mapKey || (same instanceof Bool && same.value())) {
-          return value.get(mapKey);
-        }
-      }
-      return undefined;
-    });
+    return nativeMap(adapter, value);
   }
   if (isRecord(value)) {
-    const keys = Object.keys(value);
-    return new BaseMap(adapter, value, keys, (key) => {
-      return recordValue(value, key);
-    });
+    return new BaseMap(
+      adapter,
+      value,
+      () => Object.keys(value),
+      (key) => recordValue(value, key),
+    );
   }
-  return new BaseMap(adapter, value, [], () => undefined);
+  return new BaseMap(
+    adapter,
+    value,
+    () => [],
+    () => undefined,
+  );
 }
 
 /**
@@ -58,8 +58,11 @@ export function jsonStructMap(
   adapter: TypeAdapter,
   value: MessageShape<typeof StructSchema>,
 ): Mapper {
-  return new BaseMap(adapter, value, Object.keys(value.fields), (key) =>
-    recordValue(value.fields, key),
+  return new BaseMap(
+    adapter,
+    value,
+    () => Object.keys(value.fields),
+    (key) => recordValue(value.fields, key),
   );
 }
 
@@ -71,31 +74,38 @@ export function refValMap(
   value: Map<Val, Val> | Record<string, Val>,
 ): Mapper {
   if (value instanceof Map) {
-    const keys = [...value.keys()];
-    return new BaseMap(adapter, value, keys, (key) => {
-      for (const candidate of keys) {
-        if ((equal(candidate, key) as Bool).value()) {
-          return value.get(candidate);
-        }
-      }
-      return undefined;
-    });
+    return nativeMap(adapter, value);
   }
-  return new BaseMap(adapter, value, Object.keys(value), (key) => recordValue(value, key));
+  return new BaseMap(
+    adapter,
+    value,
+    () => Object.keys(value),
+    (key) => recordValue(value, key),
+  );
 }
 
 /**
  * stringInterfaceMap returns a specialized mapper with string keys and interface values.
  */
 export function stringInterfaceMap(adapter: TypeAdapter, value: Record<string, unknown>): Mapper {
-  return new BaseMap(adapter, value, Object.keys(value), (key) => recordValue(value, key));
+  return new BaseMap(
+    adapter,
+    value,
+    () => Object.keys(value),
+    (key) => recordValue(value, key),
+  );
 }
 
 /**
  * stringStringMap returns a specialized mapper with string keys and values.
  */
 export function stringStringMap(adapter: TypeAdapter, value: Record<string, string>): Mapper {
-  return new BaseMap(adapter, value, Object.keys(value), (key) => recordValue(value, key));
+  return new BaseMap(
+    adapter,
+    value,
+    () => Object.keys(value),
+    (key) => recordValue(value, key),
+  );
 }
 
 /**
@@ -118,7 +128,7 @@ export function reflectedMap(adapter: TypeAdapter, value: ReflectMap): Mapper {
   return new BaseMap(
     adapter,
     value,
-    [...value.keys()].map((key) => reflectedMapKey(key, field.mapKey)),
+    () => [...value.keys()].map((key) => reflectedMapKey(key, field.mapKey)),
     (key) => {
       const validKey =
         field.mapKey === ScalarType.STRING
@@ -192,12 +202,25 @@ export class BaseMap implements Mapper, AggregateSizeVisitor {
   /** aggregateSizeValue memoizes the recursive element count of an immutable map. */
   protected aggregateSizeValue?: number;
 
+  /**
+   * keyList caches the result of readKeys. Reading every key costs time in proportion to the map
+   * size, so a key lookup must not cause it.
+   */
+  protected keyList?: unknown[];
+
   constructor(
     protected readonly adapter: TypeAdapter,
     protected readonly mapValue: unknown,
-    protected readonly keys: unknown[],
+    private readonly readKeys: () => unknown[],
     protected readonly valueFor: (key: Val) => unknown,
   ) {}
+
+  protected get keys(): unknown[] {
+    if (this.keyList === undefined) {
+      this.keyList = this.readKeys();
+    }
+    return this.keyList;
+  }
 
   public contains(index: Val): Val {
     return this.find(index) !== undefined ? True : False;
@@ -390,7 +413,7 @@ class ProtoMap extends BaseMap implements Mapper {
     super(
       adapter,
       value,
-      Object.keys(value).map((key) => protoMapKey(key, keyType)),
+      () => Object.keys(value).map((key) => protoMapKey(key, keyType)),
       (key) => {
         const name = normalizeRecordKey(key);
         return Object.hasOwn(value, name) ? value[name] : undefined;
@@ -463,18 +486,20 @@ function reflectedMapKey(key: unknown, scalar: ScalarType): unknown {
  * MutableMap is an intermediate mutable map used while constructing immutable CEL maps.
  */
 class MutableMap extends BaseMap implements MutableMapper {
+  private readonly lookup: MapKeyLookup;
+
   constructor(
     adapter: TypeAdapter,
     private readonly mutableValues: Map<Val, Val>,
   ) {
-    super(adapter, mutableValues, [...mutableValues.keys()], (key) => {
-      for (const [mapKey, mapVal] of mutableValues) {
-        if ((equal(mapKey, key) as Bool).value()) {
-          return mapVal;
-        }
-      }
-      return undefined;
-    });
+    const lookup = new MapKeyLookup(adapter, mutableValues);
+    super(
+      adapter,
+      mutableValues,
+      () => [...mutableValues.keys()],
+      (key) => lookup.find(key),
+    );
+    this.lookup = lookup;
   }
 
   public insert(k: Val, v: Val): Val {
@@ -482,13 +507,126 @@ class MutableMap extends BaseMap implements MutableMapper {
       return err("insert failed: key %v already exists", k);
     }
     this.mutableValues.set(k, v);
-    this.keys.push(k);
+    this.lookup.add(k);
+    this.keyList = undefined;
     this.aggregateSizeValue = undefined;
     return this;
   }
 
   public toImmutableMap(): Mapper {
     return refValMap(this.adapter, this.mutableValues);
+  }
+}
+
+/** nativeMap adapts a JavaScript Map whose keys are primitives or CEL values. */
+function nativeMap(adapter: TypeAdapter, value: Map<unknown, unknown>): Mapper {
+  const lookup = new MapKeyLookup(adapter, value);
+  return new BaseMap(
+    adapter,
+    value,
+    () => [...value.keys()],
+    (key) => lookup.find(key),
+  );
+}
+
+/** MapKey is the primitive form of a CEL map key. Equal CEL keys have the same MapKey. */
+type MapKey = string | boolean | bigint;
+
+/**
+ * mapKeyOf returns the primitive form of a CEL map key. CEL compares int, uint and double keys by
+ * numeric value, so all integral numbers map to a bigint. It returns undefined for a value that
+ * is not a valid map key.
+ */
+function mapKeyOf(key: Val): MapKey | undefined {
+  if (key instanceof CelString) {
+    return key.value();
+  }
+  if (key instanceof Bool) {
+    return key.value();
+  }
+  if (key instanceof Int || key instanceof Uint) {
+    return key.value();
+  }
+  if (key instanceof Double && Number.isInteger(key.value())) {
+    return BigInt(key.value());
+  }
+  return undefined;
+}
+
+/**
+ * MapKeyLookup finds CEL keys in a JavaScript Map without visiting every entry.
+ *
+ * A primitive Map key is found with Map.has. An object key, such as a CEL value, can only be
+ * matched by value, so the first lookup that misses indexes the object keys by their MapKey.
+ * After that, the Map must change only through add.
+ */
+class MapKeyLookup {
+  private objectKeys?: Map<MapKey, unknown>;
+
+  constructor(
+    private readonly adapter: TypeAdapter,
+    private readonly entries: Map<unknown, unknown>,
+  ) {}
+
+  public find(key: Val): unknown {
+    const mapKey = mapKeyOf(key);
+    if (mapKey === undefined) {
+      return this.scan(key);
+    }
+    if (this.entries.has(mapKey)) {
+      return this.entries.get(mapKey);
+    }
+    if (typeof mapKey === "bigint") {
+      // An integral JavaScript number is also a CEL int key.
+      const numberKey = Number(mapKey);
+      if (BigInt(numberKey) === mapKey && this.entries.has(numberKey)) {
+        return this.entries.get(numberKey);
+      }
+    }
+    const objectKey = this.indexedObjectKeys().get(mapKey);
+    if (objectKey === undefined) {
+      return undefined;
+    }
+    return this.entries.get(objectKey);
+  }
+
+  /** add records a key that was added to the Map after the lookup was created. */
+  public add(rawKey: unknown): void {
+    if (this.objectKeys !== undefined) {
+      this.indexObjectKey(this.objectKeys, rawKey);
+    }
+  }
+
+  private indexedObjectKeys(): Map<MapKey, unknown> {
+    if (this.objectKeys === undefined) {
+      const objectKeys = new Map<MapKey, unknown>();
+      for (const rawKey of this.entries.keys()) {
+        this.indexObjectKey(objectKeys, rawKey);
+      }
+      this.objectKeys = objectKeys;
+    }
+    return this.objectKeys;
+  }
+
+  private indexObjectKey(objectKeys: Map<MapKey, unknown>, rawKey: unknown): void {
+    if (typeof rawKey !== "object" || rawKey === null) {
+      return;
+    }
+    const mapKey = mapKeyOf(this.adapter.nativeToValue(rawKey));
+    if (mapKey !== undefined && !objectKeys.has(mapKey)) {
+      objectKeys.set(mapKey, rawKey);
+    }
+  }
+
+  /** scan compares a value that is not a valid map key against every key. */
+  private scan(key: Val): unknown {
+    for (const [rawKey, rawValue] of this.entries) {
+      const same = equal(this.adapter.nativeToValue(rawKey), key);
+      if (same instanceof Bool && same.value()) {
+        return rawValue;
+      }
+    }
+    return undefined;
   }
 }
 

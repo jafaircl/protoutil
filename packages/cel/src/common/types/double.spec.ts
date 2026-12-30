@@ -11,6 +11,7 @@ import { anyValueType } from "./any-value.js";
 import { type Bool, type String as CelString, Double, Int, Uint } from "./index.js";
 import { Float32NativeType } from "./native.js";
 import { resolveSyncedExpr, resolveSyncedVal } from "./spec-helpers.js";
+import { StringType } from "./types.js";
 
 describe("common/types double", () => {
   it("common/types/double_test.go/TestDoubleConvertToNative_Any", () => {
@@ -140,5 +141,14 @@ describe("common/types double", () => {
 
   it("common/types/double_test.go/TestDoubleSubtract", () => {
     expect((new Double(4).subtract(new Double(3)) as Double).value()).toBe(1);
+  });
+});
+
+// github.com/jafaircl/protoutil/issues/14: string(double) uses the cel-go "%g" format.
+describe("double to string conversion", () => {
+  it("uses the cel-go format", () => {
+    expect((new Double(1234567).convertToType(StringType) as CelString).value()).toBe(
+      "1.234567e+06",
+    );
   });
 });

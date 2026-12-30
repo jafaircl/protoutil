@@ -145,3 +145,12 @@ describe("common/types string", () => {
     expect((new CelString("hello").size() as Int).value()).toBe(5n);
   });
 });
+
+// github.com/jafaircl/protoutil/issues/15: @bufbuild/re2 0.6.1 was reported to hang when it
+// compiles a Unicode category. The package.json range excludes that version.
+describe("string match with a Unicode category", () => {
+  it("matches \\p{L}", () => {
+    expect(new CelString("abc").match(new CelString("^\\p{L}+$"))).toEqual(new Bool(true));
+    expect(new CelString("123").match(new CelString("^\\p{L}+$"))).toEqual(new Bool(false));
+  });
+});

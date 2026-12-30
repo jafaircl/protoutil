@@ -4,6 +4,7 @@ import {
   FloatValueSchema,
   ValueSchema,
 } from "@bufbuild/protobuf/wkt";
+import { formatDouble } from "../double-format.js";
 import { anyValueType } from "./any-value.js";
 import { False, True } from "./bool.js";
 import { compareDouble, compareDoubleInt, compareDoubleUint } from "./compare.js";
@@ -86,7 +87,7 @@ export class Double implements Val, Adder, Comparer, Divider, Multiplier, Negate
       case DoubleType:
         return this;
       case StringType:
-        return new CelString(`${this.inner}`);
+        return new CelString(formatDouble(this.inner));
       case TypeType:
         return DoubleType;
       default:

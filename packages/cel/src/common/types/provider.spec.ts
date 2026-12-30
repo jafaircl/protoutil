@@ -480,3 +480,18 @@ describe("provider", () => {
     expect(registry().nativeToValue(Symbol("non-convertible"))).toBeInstanceOf(Err);
   });
 });
+
+// github.com/jafaircl/protoutil/issues/13: the README documents how JavaScript numbers map to CEL
+// types. This test keeps that table true.
+describe("JavaScript number mapping", () => {
+  it.each([
+    [85n, new Int(85n)],
+    [85, new Int(85n)],
+    [85.0, new Int(85n)],
+    [85.5, new Double(85.5)],
+    [new Double(85), new Double(85)],
+    [new Uint(85n), new Uint(85n)],
+  ])("maps %o to %o", (input, expected) => {
+    expect(registry().nativeToValue(input)).toEqual(expected);
+  });
+});

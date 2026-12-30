@@ -80,6 +80,34 @@ describe("parser/unparser_test.go", () => {
     }
   });
 
+  // github.com/jafaircl/protoutil/issues/14: double literals use the cel-go "%g" format. The
+  // expected strings are the cel-go unparser output.
+  describe("double literals", () => {
+    it.each([
+      ["1.0", "1.0"],
+      ["1e6", "1e+06"],
+      ["123456.7", "123456.7"],
+      ["0.00001", "1e-05"],
+    ])("unparses %s as %s", (expression, expected) => {
+      expect(unparse(unwrapAst(parse(expression)))).toBe(expected);
+    });
+
+    it.each([
+      [Number.POSITIVE_INFINITY, "+Inf.0"],
+      [-0, "-0.0"],
+    ])("unparses the constant %d as %s", (value, expected) => {
+      const expr = protoToExpr({
+        $typeName: "cel.expr.Expr",
+        id: 1n,
+        exprKind: {
+          case: "constExpr",
+          value: { $typeName: "cel.expr.Constant", constantKind: { case: "doubleValue", value } },
+        },
+      });
+      expect(unparse(expr)).toBe(expected);
+    });
+  });
+
   describe("parse / unparse convenience helpers", () => {
     it("exports idiomatic top-level parse and unparse helpers", () => {
       const parsed = unwrapAst(parse("a + b * c"));

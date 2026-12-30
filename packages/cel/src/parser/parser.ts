@@ -654,6 +654,11 @@ class ParseImpl {
                 break;
               }
               if (this.check(TokenKind.Eof)) {
+                if (fields.length === 0) {
+                  this.syntaxMismatched(this.peek(), "{'}', ',', '?', IDENTIFIER, ESC_IDENTIFIER}");
+                } else {
+                  this.syntaxMissing(this.peek(), "'}'");
+                }
                 consumeClose = false;
                 break;
               }
@@ -677,12 +682,12 @@ class ParseImpl {
             }
             const fieldToken = this.advance();
             const fieldName = this.normalizeIdent(fieldToken);
-            const fieldId = this.helper.id(tokenRange(fieldToken));
             if (!this.check(TokenKind.Colon)) {
               this.syntaxMismatched(this.peek(), "':'");
               break;
             }
-            this.advance();
+            // The field entry is anchored at its ':', which is where cel-go reports field errors.
+            const fieldId = this.helper.id(tokenRange(this.advance()));
             const value = this.parseExpr();
             fields.push(this.helper.exprFactory.structField(fieldId, fieldName, value, optional));
           } while (this.match(TokenKind.Comma) && !this.check(TokenKind.RBrace));
@@ -1078,6 +1083,16 @@ class ParseImpl {
     this.emitSyntaxError(
       this.helper.locationForRange(tokenRange(token)),
       `mismatched input '${tokenTextForError(token)}' expecting ${expected}`,
+    );
+  }
+
+  /**
+   * syntaxMissing reports an ANTLR-style missing-token diagnostic.
+   */
+  private syntaxMissing(token: Token, expected: string): void {
+    this.emitSyntaxError(
+      this.helper.locationForRange(tokenRange(token)),
+      `missing ${expected} at '${tokenTextForError(token)}'`,
     );
   }
 
